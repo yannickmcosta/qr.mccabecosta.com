@@ -1,0 +1,1344 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A small, offline, ad-free QR code generator and scanner. Nothing leaves your browser.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14130f" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="data:image/png;base64,__FAVICON_B64__">
+<link rel="apple-touch-icon" href="data:image/png;base64,__FAVICON_B64__">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'none';">
+<title>QR.</title>
+
+<script>
+  (function () {
+    try {
+      var stored = localStorage.getItem('qr.theme');
+      var pref = stored || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', pref);
+    } catch (e) {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
+  })();
+</script>
+
+<style>
+:root {
+  --paper:        #f5f1e8;
+  --paper-deep:   #ede8d9;
+  --ink:          #171513;
+  --ink-soft:     #4a463d;
+  --ink-faint:    #8d8676;
+  --rule:         #c4bfb0;
+  --rule-soft:    rgba(23,21,19,.08);
+  --accent:       #b53a1a;
+  --accent-deep:  #8e2c12;
+  --warn:         #b58a1a;
+  --shadow:       0 1px 0 rgba(23,21,19,.04);
+
+  --font-display: ui-serif, "Iowan Old Style", "Apple Garamond", "Hoefler Text", "Baskerville", "Liberation Serif", "DejaVu Serif", Georgia, serif;
+  --font-body:    ui-serif, "Iowan Old Style", "Apple Garamond", "Hoefler Text", "Baskerville", "Liberation Serif", "DejaVu Serif", Georgia, serif;
+  --font-mono:    ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", "Fira Code", "Liberation Mono", Menlo, Consolas, monospace;
+
+  --measure: 68ch;
+  --rail: 1.5rem;
+}
+
+html[data-theme="dark"] {
+  --paper:        #14130f;
+  --paper-deep:   #1c1a16;
+  --ink:          #e8e3d6;
+  --ink-soft:     #b6b1a3;
+  --ink-faint:    #6b6759;
+  --rule:         #3a362e;
+  --rule-soft:    rgba(232,227,214,.08);
+  --accent:       #d04a26;
+  --accent-deep:  #b53a1a;
+  --warn:         #d4a93a;
+  --shadow:       0 1px 0 rgba(0,0,0,.4);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  min-height: 100vh;
+  background-image:
+    linear-gradient(var(--rule-soft) 1px, transparent 1px);
+  background-size: 100% 8px;
+  background-position: 0 -1px;
+  background-attachment: fixed;
+}
+
+::selection { background: var(--accent); color: var(--paper); }
+
+a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-color: var(--accent); }
+
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input, select, textarea { font: inherit; color: inherit; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- layout shell ---------- */
+
+.page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 var(--rail);
+  padding-left:  max(var(--rail), env(safe-area-inset-left));
+  padding-right: max(var(--rail), env(safe-area-inset-right));
+}
+@media (max-width: 540px) {
+  :root { --rail: 1rem; }
+  html, body { font-size: 16px; }
+}
+
+/* ---------- masthead ---------- */
+
+.masthead {
+  padding-top: clamp(.9rem, 2vw, 1.4rem);
+}
+
+.masthead__top {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  gap: 1.25rem;
+  padding-bottom: .65rem;
+}
+@media (max-width: 720px) {
+  .masthead__top {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "brand toggle"
+      "lede  lede";
+    gap: .8rem 1rem;
+    align-items: center;
+  }
+  .masthead__brand  { grid-area: brand; }
+  .theme-toggle     { grid-area: toggle; align-self: start; margin-top: .35rem; }
+  .masthead__lede   { grid-area: lede; padding-bottom: 0; }
+}
+
+.masthead__brand {
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+}
+.brand {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(2.4rem, 5vw, 3.4rem);
+  letter-spacing: -.02em;
+  line-height: 1;
+  display: inline-flex;
+  align-items: baseline;
+}
+.brand .dot { color: var(--accent); }
+.brand__byline {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.brand__byline a {
+  text-decoration: none;
+  color: inherit;
+}
+.brand__byline a:hover { color: var(--accent); }
+
+.masthead__lede {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  align-self: end;
+  padding-bottom: .35rem;
+}
+
+.theme-toggle {
+  font-family: var(--font-mono);
+  font-size: .82rem;
+  border: 1px solid var(--rule);
+  padding: .35rem .55rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  transition: color .15s, border-color .15s, background .15s;
+}
+.theme-toggle:hover { color: var(--ink); border-color: var(--ink-soft); }
+.theme-toggle .glyph { font-size: .9rem; line-height: 1; }
+html[data-theme="light"] .theme-toggle .moon-label,
+html[data-theme="dark"] .theme-toggle .sun-label { display: none; }
+
+.hairline {
+  border: 0;
+  height: 1px;
+  background: var(--ink);
+  margin: 0;
+}
+
+.section-nav {
+  display: flex;
+  gap: 0;
+  align-items: stretch;
+  border-bottom: 1px solid var(--rule);
+}
+
+.section-nav__link {
+  padding: .65rem 0 .6rem;
+  margin-right: clamp(1.4rem, 5vw, 2.6rem);
+  min-height: 40px;
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  display: inline-flex;
+  align-items: baseline;
+  gap: .55rem;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color .15s, border-color .15s;
+}
+.section-nav__link:hover { color: var(--ink); }
+.section-nav__link.is-active { color: var(--ink); border-bottom-color: var(--accent); }
+.section-nav__link .num { color: var(--accent); }
+
+.section-nav__spacer { flex: 1; }
+
+.section-nav__shortcut {
+  margin-left: auto;
+  padding: .65rem 0 .6rem;
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  letter-spacing: .06em;
+  color: var(--ink-faint);
+  align-self: center;
+}
+.section-nav__shortcut kbd {
+  font-family: var(--font-mono);
+  border: 1px solid var(--rule);
+  padding: 1px 5px;
+  margin: 0 1px;
+  font-size: .72rem;
+}
+/* Touch devices have no keyboard -- the hint is noise. */
+@media (any-pointer: coarse), (max-width: 720px) {
+  .section-nav__shortcut { display: none; }
+}
+
+/* ---------- sections ---------- */
+
+main { padding: clamp(.9rem, 2vw, 1.4rem) 0 4rem; }
+
+.section { display: none; }
+.section.is-visible { display: block; }
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .35rem 2.5rem;
+  margin-bottom: 1rem;
+}
+.section-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: .76rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.section-summary {
+  margin: 0;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: .82rem;
+  line-height: 1.5;
+  letter-spacing: .02em;
+  max-width: 64ch;
+}
+@media (max-width: 720px) {
+  .section-summary { text-align: left; }
+}
+.section-title {
+  margin: 0;
+  display: inline;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  letter-spacing: inherit;
+  color: var(--ink);
+}
+.section-lede {
+  display: inline;
+  color: var(--ink-faint);
+}
+
+/* ---------- generate grid ---------- */
+
+.generate-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  gap: clamp(1.5rem, 4vw, 3rem);
+  align-items: start;
+}
+
+@media (max-width: 880px) {
+  .generate-grid { grid-template-columns: 1fr; }
+}
+
+/* ---------- controls panel ---------- */
+
+.controls {
+  background: var(--paper-deep);
+  border: 1px solid var(--rule);
+  padding: clamp(1rem, 2.5vw, 1.5rem) clamp(1rem, 2.5vw, 1.5rem) clamp(1.25rem, 3vw, 1.75rem);
+}
+
+/* ---------- type tabs ---------- */
+
+.type-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.4rem;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 1.5rem;
+}
+
+.type-tab {
+  padding: .7rem 0;
+  font-family: var(--font-mono);
+  font-size: .8rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color .15s, border-color .15s;
+  min-height: 44px;
+}
+.type-tab:hover { color: var(--ink); }
+.type-tab.is-active { color: var(--ink); border-bottom-color: var(--accent); }
+@media (max-width: 540px) {
+  .type-tabs { gap: 0 1rem; }
+  .type-tab { font-size: .82rem; }
+}
+
+/* ---------- form ---------- */
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.25rem;
+}
+.field-grid .field--full { grid-column: 1 / -1; }
+
+@media (max-width: 540px) {
+  .field-grid { grid-template-columns: 1fr; }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+.field__label {
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.field__hint {
+  font-family: var(--font-mono);
+  font-size: .7rem;
+  color: var(--ink-faint);
+  letter-spacing: .03em;
+}
+
+.input, .select, .textarea {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  padding: .5rem 0;
+  font-family: var(--font-mono);
+  font-size: .95rem;
+  color: var(--ink);
+  border-radius: 0;
+  transition: border-color .15s;
+}
+.input:focus, .select:focus, .textarea:focus {
+  outline: none;
+  border-bottom-color: var(--ink);
+}
+.input::placeholder, .textarea::placeholder { color: var(--ink-faint); }
+
+.textarea {
+  min-height: 5.5rem;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%),
+                    linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%);
+  background-position: calc(100% - 12px) 1.05em, calc(100% - 7px) 1.05em;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 1.5rem;
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  font-family: var(--font-mono);
+  font-size: .82rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+  user-select: none;
+}
+.checkbox input { accent-color: var(--accent); }
+
+/* ---------- options ---------- */
+
+.options {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1.25rem 1.5rem;
+}
+
+.options__title {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: .76rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.segments {
+  display: flex;
+  width: 100%;
+  border: 1px solid var(--rule);
+}
+.segments button {
+  flex: 1;
+  padding: .7rem 0;
+  font-family: var(--font-mono);
+  font-size: .95rem;
+  font-weight: 500;
+  letter-spacing: .08em;
+  border-right: 1px solid var(--rule);
+  color: var(--ink-soft);
+  transition: background .15s, color .15s;
+  min-height: 2.4rem;
+}
+.segments button:last-child { border-right: 0; }
+.segments button:hover { color: var(--ink); }
+.segments button.is-active {
+  background: var(--ink);
+  color: var(--paper);
+}
+html[data-theme="dark"] .segments button.is-active {
+  background: var(--accent);
+  color: var(--paper);
+}
+
+.range {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+.range__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--ink-faint);
+}
+.range__top output { color: var(--ink); font-weight: 500; }
+.range input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 1px;
+  background: var(--rule);
+  outline: none;
+}
+.range input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px; height: 12px;
+  background: var(--accent);
+  border: 0;
+  cursor: pointer;
+  border-radius: 0;
+  transform: translateY(0);
+}
+.range input[type="range"]::-moz-range-thumb {
+  width: 12px; height: 12px;
+  background: var(--accent);
+  border: 0;
+  cursor: pointer;
+  border-radius: 0;
+}
+
+.color-pair {
+  display: flex;
+  gap: .75rem;
+}
+.color-pair .color-field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+.color-field input[type="color"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 2.4rem;
+  background: none;
+  border: 1px solid var(--rule);
+  padding: 2px;
+  cursor: pointer;
+}
+.color-field input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.color-field input[type="color"]::-webkit-color-swatch { border: 0; }
+.color-field .hex {
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  padding: .25rem 0;
+  background: transparent;
+  width: 100%;
+}
+
+.logo-zone {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+.logo-zone__drop {
+  border: 1px dashed var(--rule);
+  padding: .85rem 1rem;
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  color: var(--ink-faint);
+  text-align: center;
+  transition: border-color .15s, color .15s;
+  cursor: pointer;
+}
+.logo-zone__drop:hover, .logo-zone__drop.is-dragging { border-color: var(--accent); color: var(--ink); }
+.logo-zone__preview {
+  display: none;
+  align-items: center;
+  gap: .75rem;
+  font-family: var(--font-mono);
+  font-size: .78rem;
+}
+.logo-zone__preview.is-shown { display: flex; }
+.logo-zone__preview img { width: 36px; height: 36px; object-fit: contain; background: var(--paper-deep); border: 1px solid var(--rule); }
+.logo-zone__remove { color: var(--accent); text-decoration: underline; text-decoration-color: var(--accent); cursor: pointer; }
+
+.logo-zone__warning {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  color: var(--warn);
+  letter-spacing: .03em;
+}
+.logo-zone__warning.is-shown { display: block; }
+
+/* ---------- preview pane ---------- */
+
+.preview {
+  position: sticky;
+  top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.preview__frame {
+  position: relative;
+  background: var(--paper-deep);
+  border: 1px solid var(--rule);
+  padding: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+}
+html[data-theme="dark"] .preview__frame { background: #0d0c0a; }
+
+.preview__frame::before, .preview__frame::after {
+  content: "";
+  position: absolute;
+  width: 12px; height: 12px;
+  border: 1px solid var(--ink-soft);
+}
+.preview__frame::before { top: 6px; left: 6px; border-right: 0; border-bottom: 0; }
+.preview__frame::after  { bottom: 6px; right: 6px; border-left: 0; border-top: 0; }
+
+.qr-host { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.qr-host svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
+.qr-host svg rect.bg, .qr-host svg path.bg { transition: fill .2s; }
+.qr-host.is-empty::before {
+  content: "Awaiting input";
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  color: var(--ink-faint);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.qr-host.is-invalid {
+  filter: grayscale(1);
+  opacity: .35;
+}
+
+@keyframes draw-in {
+  from { opacity: 0; transform: scale(.985); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.qr-host svg { animation: draw-in .35s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .qr-host svg { animation: none; }
+}
+
+.preview__meta {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  letter-spacing: .04em;
+  color: var(--ink-soft);
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .9rem;
+}
+.preview__meta .pip { color: var(--ink-faint); }
+.preview__meta .ec-h { color: var(--accent); }
+
+.exports {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: .5rem;
+}
+.export-btn {
+  border: 1px solid var(--rule);
+  padding: .65rem .8rem;
+  font-family: var(--font-mono);
+  font-size: .82rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.export-btn:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--ink-soft);
+  background: var(--rule-soft);
+}
+.export-btn:disabled { opacity: .35; cursor: not-allowed; }
+.export-btn.is-toast { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- scan ---------- */
+
+.scan {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  gap: clamp(1.5rem, 4vw, 3rem);
+  align-items: start;
+}
+@media (max-width: 880px) { .scan { grid-template-columns: 1fr; } }
+
+.scan__stage {
+  position: relative;
+  background: var(--paper-deep);
+  border: 1px solid var(--rule);
+  aspect-ratio: 4 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.scan__stage video, .scan__stage canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.scan__placeholder {
+  font-family: var(--font-mono);
+  font-size: .82rem;
+  letter-spacing: .06em;
+  color: var(--ink-faint);
+  text-align: center;
+  padding: 2rem;
+}
+
+.scan__reticle {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  display: none;
+}
+.scan__stage.is-running .scan__reticle { display: block; }
+.scan__reticle::before, .scan__reticle::after,
+.scan__reticle .tl, .scan__reticle .tr, .scan__reticle .bl, .scan__reticle .br {
+  content: "";
+  position: absolute;
+  width: 32px; height: 32px;
+  border: 2px solid var(--accent);
+}
+.scan__reticle .tl { top: 12%; left: 12%; border-right: 0; border-bottom: 0; }
+.scan__reticle .tr { top: 12%; right: 12%; border-left: 0; border-bottom: 0; }
+.scan__reticle .bl { bottom: 12%; left: 12%; border-right: 0; border-top: 0; }
+.scan__reticle .br { bottom: 12%; right: 12%; border-left: 0; border-top: 0; }
+
+.scan__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.scan__result {
+  border: 1px solid var(--rule);
+  padding: 1rem;
+  background: var(--paper-deep);
+  display: none;
+}
+.scan__result.is-shown { display: block; }
+.scan__result__label {
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 .5rem;
+}
+.scan__result__text {
+  font-family: var(--font-mono);
+  font-size: .85rem;
+  word-break: break-all;
+  white-space: pre-wrap;
+  margin: 0 0 .85rem;
+  color: var(--ink);
+}
+.scan__result__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.btn {
+  border: 1px solid var(--rule);
+  padding: .6rem .85rem;
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  transition: color .15s, border-color .15s, background .15s;
+}
+.btn:hover { color: var(--ink); border-color: var(--ink-soft); background: var(--rule-soft); }
+.btn--primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn--primary:hover { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+.btn--danger { color: var(--accent); border-color: var(--accent); }
+.btn--danger:hover { background: var(--accent); color: var(--paper); }
+
+/* ---------- history ---------- */
+
+.history__empty {
+  font-family: var(--font-mono);
+  font-size: .85rem;
+  color: var(--ink-faint);
+  padding: 2rem 0;
+  border-top: 1px dashed var(--rule);
+  border-bottom: 1px dashed var(--rule);
+  text-align: center;
+}
+
+.history__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.history__item {
+  display: grid;
+  grid-template-columns: 56px 90px 1fr auto auto;
+  gap: 1rem;
+  align-items: center;
+  padding: .85rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: .82rem;
+}
+.history__thumb {
+  width: 48px; height: 48px;
+  border: 1px solid var(--rule);
+  background: var(--paper-deep);
+  display: block;
+}
+.history__type {
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  font-size: .72rem;
+  color: var(--accent);
+}
+.history__payload {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-soft);
+}
+.history__time {
+  color: var(--ink-faint);
+  font-size: .72rem;
+}
+.history__actions { display: flex; gap: .35rem; }
+.history__actions button {
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--ink-faint);
+  border: 1px solid transparent;
+  padding: .25rem .5rem;
+}
+.history__actions button:hover { color: var(--ink); border-color: var(--rule); }
+.history__actions .delete:hover { color: var(--accent); border-color: var(--accent); }
+
+.history__bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 1rem;
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  color: var(--ink-faint);
+}
+
+@media (max-width: 720px) {
+  .history__item { grid-template-columns: 48px 1fr auto; gap: .65rem; }
+  .history__type { display: none; }
+  .history__time { display: none; }
+}
+
+/* ---------- shortcuts overlay ---------- */
+
+.shortcuts-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.45);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 1rem;
+}
+.shortcuts-overlay.is-shown { display: flex; }
+.shortcuts-card {
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  max-width: 420px;
+  width: 100%;
+  padding: 1.5rem;
+}
+.shortcuts-card h3 {
+  margin: 0 0 1rem;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1.4rem;
+}
+.shortcuts-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 1.25rem;
+  row-gap: .55rem;
+  font-family: var(--font-mono);
+  font-size: .85rem;
+  margin: 0;
+}
+.shortcuts-card dt { color: var(--ink); }
+.shortcuts-card dd { margin: 0; color: var(--ink-soft); }
+.shortcuts-card kbd {
+  font-family: var(--font-mono);
+  border: 1px solid var(--rule);
+  padding: 1px 6px;
+  font-size: .8rem;
+  margin: 0 1px;
+}
+.shortcuts-card .close-row {
+  margin-top: 1.25rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---------- footer ---------- */
+
+footer.colophon {
+  margin-top: 4rem;
+  padding: 2rem 0 3rem;
+  border-top: 1px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  letter-spacing: .03em;
+  color: var(--ink-soft);
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 2rem 3rem;
+}
+@media (max-width: 720px) { footer.colophon { grid-template-columns: 1fr; } }
+
+footer.colophon h3 {
+  margin: 0 0 .8rem;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  font-weight: 500;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+footer.colophon p { margin: 0 0 .65rem; max-width: 64ch; line-height: 1.55; }
+footer.colophon p:last-child { margin-bottom: 0; }
+footer.colophon .accent { color: var(--accent); }
+footer.colophon a { text-decoration-color: var(--rule); color: var(--ink); }
+footer.colophon a:hover { text-decoration-color: var(--accent); color: var(--accent); }
+
+.colophon__pledge {
+  font-size: .85rem;
+  color: var(--ink);
+}
+
+.colophon__credits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+.colophon__credits li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .9rem;
+  align-items: baseline;
+}
+.colophon__credits .lic {
+  font-size: .68rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  border: 1px solid var(--rule);
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.colophon__github {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  border: 1px solid var(--rule);
+  padding: .5rem .75rem;
+  text-decoration: none !important;
+  color: var(--ink) !important;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  font-size: .76rem;
+  margin-bottom: 1rem;
+  transition: border-color .15s, color .15s;
+}
+.colophon__github:hover { border-color: var(--accent); color: var(--accent) !important; }
+.colophon__github svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+.colophon__meta {
+  margin-top: 1rem;
+  font-size: .72rem;
+  color: var(--ink-faint);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+/* ---------- print ---------- */
+
+@media print {
+  body { background: white; color: black; background-image: none; }
+  .masthead, .section-nav, .type-tabs, .controls, .form-panel, .options,
+  .scan, .history, footer.colophon, .preview__meta .pip, .exports,
+  .shortcuts-overlay { display: none !important; }
+  .section-header { display: none; }
+  .section { display: block !important; }
+  #scan, #history { display: none !important; }
+  .generate-grid { display: block; }
+  .preview { position: static; }
+  .preview__frame {
+    border: 0;
+    background: transparent;
+    width: 90mm; height: 90mm;
+    margin: 1cm auto;
+    padding: 0;
+  }
+  .preview__frame::before, .preview__frame::after { display: none; }
+  .preview__meta {
+    text-align: center;
+    justify-content: center;
+    color: black;
+    font-size: 9pt;
+  }
+  .preview__meta .pip { display: inline; color: black; }
+}
+
+/* ---------- skip link ---------- */
+.skip-link {
+  position: absolute;
+  top: -40px; left: 0;
+  background: var(--accent); color: var(--paper);
+  padding: .5rem .8rem;
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  text-decoration: none;
+  z-index: 100;
+  transition: top .15s;
+}
+.skip-link:focus { top: 0; }
+</style>
+</head>
+<body>
+
+<a class="skip-link" href="#generate">Skip to content</a>
+
+<div class="page">
+
+  <header class="masthead" role="banner">
+    <div class="masthead__top">
+      <div class="masthead__brand">
+        <h1 class="brand"><span>QR</span><span class="dot">.</span></h1>
+        <p class="brand__byline"><a href="https://qr.mccabecosta.com">qr.mccabecosta.com</a></p>
+      </div>
+      <p class="masthead__lede">Local-only QR codes &mdash; no network, no tracking.</p>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle colour theme">
+        <span class="glyph" aria-hidden="true">◐</span>
+        <span class="sun-label">Light</span>
+        <span class="moon-label">Dark</span>
+      </button>
+    </div>
+    <hr class="hairline">
+    <nav class="section-nav" aria-label="Sections">
+      <a class="section-nav__link is-active" href="#generate" data-section="generate">
+        <span class="num">001</span> <span>Generate</span>
+      </a>
+      <a class="section-nav__link" href="#scan" data-section="scan">
+        <span class="num">002</span> <span>Scan</span>
+      </a>
+      <a class="section-nav__link" href="#history" data-section="history">
+        <span class="num">003</span> <span>History</span>
+      </a>
+      <span class="section-nav__shortcut">Press <kbd>?</kbd> for shortcuts</span>
+    </nav>
+  </header>
+
+  <main id="main">
+
+    <!-- =================================================================
+         001 / GENERATE
+         ================================================================= -->
+    <section id="generate" class="section is-visible" aria-labelledby="generate-title">
+      <div class="section-header">
+        <p class="section-eyebrow">001 / Encode</p>
+        <div class="section-summary">
+          <h2 id="generate-title" class="section-title">Make a code.</h2>
+          <span class="section-lede">Pick a type, fill the fields, watch the code appear. Nothing is sent to a server, ever.</span>
+        </div>
+      </div>
+
+      <div class="generate-grid">
+        <div class="controls">
+          <div class="type-tabs" role="tablist" aria-label="Payload type">
+            <button class="type-tab is-active" role="tab" data-type="url"   aria-selected="true">URL</button>
+            <button class="type-tab"           role="tab" data-type="text"  aria-selected="false">Text</button>
+            <button class="type-tab"           role="tab" data-type="wifi"  aria-selected="false">Wi-Fi</button>
+            <button class="type-tab"           role="tab" data-type="vcard" aria-selected="false">vCard</button>
+            <button class="type-tab"           role="tab" data-type="email" aria-selected="false">Email</button>
+            <button class="type-tab"           role="tab" data-type="sms"   aria-selected="false">SMS</button>
+            <button class="type-tab"           role="tab" data-type="tel"   aria-selected="false">Phone</button>
+            <button class="type-tab"           role="tab" data-type="geo"   aria-selected="false">Geo</button>
+            <button class="type-tab"           role="tab" data-type="event" aria-selected="false">Event</button>
+            <button class="type-tab"           role="tab" data-type="raw"   aria-selected="false">Raw</button>
+          </div>
+
+          <div class="form-panel" id="form-panel" aria-live="polite">
+            <!-- forms injected by app.js -->
+          </div>
+
+          <div class="options" aria-label="Code options">
+            <p class="options__title">Options</p>
+
+            <div>
+              <p class="field__label" style="margin:0 0 .35rem">Error correction</p>
+              <div class="segments" id="ec-segments" role="radiogroup" aria-label="Error correction level">
+                <button type="button" data-ec="L">L</button>
+                <button type="button" data-ec="M" class="is-active">M</button>
+                <button type="button" data-ec="Q">Q</button>
+                <button type="button" data-ec="H">H</button>
+              </div>
+            </div>
+
+            <div class="range">
+              <div class="range__top">
+                <label for="opt-size">Size</label>
+                <output id="opt-size-out">512px</output>
+              </div>
+              <input type="range" id="opt-size" min="128" max="1024" step="16" value="512">
+            </div>
+
+            <div class="range">
+              <div class="range__top">
+                <label for="opt-margin">Margin</label>
+                <output id="opt-margin-out">4 modules</output>
+              </div>
+              <input type="range" id="opt-margin" min="0" max="10" step="1" value="4">
+            </div>
+
+            <div class="color-pair">
+              <div class="color-field">
+                <label class="field__label" for="opt-fg">Foreground</label>
+                <input type="color" id="opt-fg" value="#171513">
+                <input type="text" class="hex" id="opt-fg-hex" value="#171513" spellcheck="false" aria-label="Foreground hex value">
+              </div>
+              <div class="color-field">
+                <label class="field__label" for="opt-bg">Background</label>
+                <input type="color" id="opt-bg" value="#f5f1e8">
+                <input type="text" class="hex" id="opt-bg-hex" value="#f5f1e8" spellcheck="false" aria-label="Background hex value">
+              </div>
+            </div>
+
+            <div class="logo-zone">
+              <p class="field__label" style="margin:0">Logo overlay</p>
+              <label class="logo-zone__drop" id="logo-drop">
+                <input type="file" id="opt-logo" accept="image/*" style="display:none">
+                Drop or click to add a logo &mdash; PNG, SVG, JPG.
+              </label>
+              <div class="logo-zone__preview" id="logo-preview">
+                <img id="logo-preview-img" alt="">
+                <span id="logo-preview-name">logo</span>
+                <a class="logo-zone__remove" id="logo-remove" href="#" role="button">remove</a>
+              </div>
+              <div class="range">
+                <div class="range__top">
+                  <label for="opt-logo-size">Logo size</label>
+                  <output id="opt-logo-size-out">22%</output>
+                </div>
+                <input type="range" id="opt-logo-size" min="8" max="30" step="1" value="22">
+              </div>
+              <p class="logo-zone__warning" id="logo-warning">A logo overlay needs error correction H to remain scannable. Switching for you.</p>
+            </div>
+          </div>
+        </div>
+
+        <aside class="preview" aria-label="Generated code preview">
+          <div class="preview__frame">
+            <div class="qr-host is-empty" id="qr-host"></div>
+          </div>
+          <p class="preview__meta" id="preview-meta">
+            <span id="meta-version">v—</span>
+            <span class="pip">·</span>
+            <span id="meta-modules">— modules</span>
+            <span class="pip">·</span>
+            <span id="meta-ec">EC M</span>
+            <span class="pip">·</span>
+            <span id="meta-bytes">0 bytes</span>
+          </p>
+          <div class="exports">
+            <button class="export-btn" data-export="svg" disabled>SVG</button>
+            <button class="export-btn" data-export="png" disabled>PNG</button>
+            <button class="export-btn" data-export="copy" disabled>Copy text</button>
+            <button class="export-btn" data-export="print" disabled>Print</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         002 / SCAN
+         ================================================================= -->
+    <section id="scan" class="section" aria-labelledby="scan-title">
+      <div class="section-header">
+        <p class="section-eyebrow">002 / Decode</p>
+        <div class="section-summary">
+          <h2 id="scan-title" class="section-title">Read a code.</h2>
+          <span class="section-lede">Use your camera to decode an existing QR. The video stream stays in this tab; no frames are sent anywhere.</span>
+        </div>
+      </div>
+
+      <div class="scan">
+        <div class="scan__stage" id="scan-stage">
+          <div class="scan__placeholder" id="scan-placeholder">Camera idle. Click <em>Start camera</em> to grant access.</div>
+          <video id="scan-video" playsinline muted style="display:none"></video>
+          <div class="scan__reticle"><span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span></div>
+        </div>
+
+        <div class="scan__controls">
+          <button class="btn btn--primary" id="scan-start">Start camera</button>
+          <button class="btn" id="scan-stop" disabled>Stop camera</button>
+          <div class="field">
+            <label class="field__label" for="scan-device">Camera</label>
+            <select class="select" id="scan-device" disabled>
+              <option>(start camera to enumerate)</option>
+            </select>
+          </div>
+
+          <div class="scan__result" id="scan-result">
+            <p class="scan__result__label">Decoded</p>
+            <p class="scan__result__text" id="scan-result-text"></p>
+            <div class="scan__result__actions">
+              <button class="btn" id="scan-copy">Copy</button>
+              <a    class="btn" id="scan-open"  href="#" target="_blank" rel="noopener" style="display:none">Open link</a>
+              <button class="btn" id="scan-use">Use as payload</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <canvas id="scan-canvas" style="display:none"></canvas>
+    </section>
+
+    <!-- =================================================================
+         003 / HISTORY
+         ================================================================= -->
+    <section id="history" class="section" aria-labelledby="history-title">
+      <div class="section-header">
+        <p class="section-eyebrow">003 / Recent</p>
+        <div class="section-summary">
+          <h2 id="history-title" class="section-title">What you made.</h2>
+          <span class="section-lede">The last 25 codes you generated, kept in this browser&rsquo;s local storage. Wi-Fi passwords are never stored.</span>
+        </div>
+      </div>
+
+      <ul class="history__list" id="history-list" hidden></ul>
+      <p class="history__empty" id="history-empty">No history yet. Generate a code and it&rsquo;ll appear here.</p>
+
+      <div class="history__bar">
+        <span><span id="history-count">0</span> / 25 entries</span>
+        <button class="btn btn--danger" id="history-clear">Clear all</button>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="colophon" role="contentinfo">
+    <div>
+      <h3>The promise</h3>
+      <p class="colophon__pledge"><span class="accent">Local only.</span> No analytics. No telemetry. No remote fonts. No third-party scripts. The Content-Security-Policy in this document denies all outbound network calls &mdash; even an accidental <code>fetch()</code> would fail. Save the file, take it offline, audit every byte.</p>
+      <p>Built and maintained by <a href="https://mccabecosta.com" rel="noopener">Yannick McCabe-Costa</a>. Hosted at <a href="https://qr.mccabecosta.com">qr.mccabecosta.com</a>, but the file works anywhere.</p>
+    </div>
+    <div>
+      <h3>Open source</h3>
+      <a class="colophon__github" href="https://github.com/yannickmcosta/qr.mccabecosta.com" rel="noopener">
+        <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        Source on GitHub
+      </a>
+      <ul class="colophon__credits">
+        <li><span class="lic">MIT</span><span>This project &mdash; <a href="https://github.com/yannickmcosta/qr.mccabecosta.com/blob/main/LICENSE">LICENSE</a></span></li>
+        <li><span class="lic">MIT</span><span><a href="https://github.com/kazuhikoarase/qrcode-generator" rel="noopener">qrcode-generator</a> by Kazuhiko Arase</span></li>
+        <li><span class="lic">Apache 2.0</span><span><a href="https://github.com/cozmo/jsQR" rel="noopener">jsQR</a> by Cosmo Wolfe</span></li>
+      </ul>
+      <p class="colophon__meta">v1.0 &middot; 2026 &middot; audit it, fork it, self-host it</p>
+    </div>
+  </footer>
+
+</div>
+
+<div class="shortcuts-overlay" id="shortcuts-overlay" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+  <div class="shortcuts-card">
+    <h3 id="shortcuts-title">Keyboard shortcuts</h3>
+    <dl>
+      <dt><kbd>g</kbd></dt><dd>Go to Generate</dd>
+      <dt><kbd>s</kbd></dt><dd>Go to Scan</dd>
+      <dt><kbd>h</kbd></dt><dd>Go to History</dd>
+      <dt><kbd>1</kbd>&hellip;<kbd>0</kbd></dt><dd>Switch payload type</dd>
+      <dt><kbd>?</kbd></dt><dd>Show this sheet</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close this sheet</dd>
+    </dl>
+    <div class="close-row"><button class="btn" id="shortcuts-close">Close</button></div>
+  </div>
+</div>
+
+<!-- ============================== vendored libraries ============================== -->
+<!--
+  qrcode-generator -- Kazuhiko Arase -- MIT
+  https://github.com/kazuhikoarase/qrcode-generator
+  Copyright (c) 2009 Kazuhiko Arase
+  Licensed under the MIT licence:
+    http://www.opensource.org/licenses/mit-license.php
+-->
+<script>
+/*__VENDOR_QRCODE__*/
+</script>
+
+<!--
+  jsQR -- Cosmo Wolfe -- Apache 2.0
+  https://github.com/cozmo/jsQR
+  Copyright 2018 Cosmo Wolfe
+  Licensed under the Apache License, Version 2.0:
+    http://www.apache.org/licenses/LICENSE-2.0
+-->
+<script>
+/*__VENDOR_JSQR__*/
+</script>
+
+<!-- ============================== application ============================== -->
+<script>
+/*__APP_JS__*/
+</script>
+
+</body>
+</html>
